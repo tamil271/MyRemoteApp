@@ -10,7 +10,16 @@ enum class DeviceCategory {
     FIRE_TV,
     TRADITIONAL_TV,
     DTH_SET_TOP_BOX,
-    BLUETOOTH_DEVICE
+    BLUETOOTH_DEVICE,
+    STREAMING_DEVICE,
+    AIR_CONDITIONER,
+    FAN,
+    PROJECTOR,
+    SOUNDBAR,
+    HOME_THEATRE,
+    AUDIO_RECEIVER,
+    DVD_BLURAY_PLAYER,
+    MEDIA_PLAYER
 }
 
 @Serializable
@@ -137,4 +146,15 @@ sealed interface IrHardwareStatus {
     data class Available(val carrierFrequencyRangesHz: List<Pair<Int, Int>>) : IrHardwareStatus
     data object NoBuiltInEmitter : IrHardwareStatus
     data class ExternalUsbConnected(val deviceName: String) : IrHardwareStatus
+}
+
+@Serializable
+enum class IRVerificationStatus {
+    IMPORTED,
+    VALIDATED,
+    REQUIRES_TESTING,
+    HARDWARE_VERIFIED,
+    PARTIALLY_VERIFIED,
+    FAILED,
+    INCOMPATIBLE
 }

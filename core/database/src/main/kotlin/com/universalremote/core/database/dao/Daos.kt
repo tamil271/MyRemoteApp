@@ -12,10 +12,14 @@ import com.universalremote.core.database.entity.DeviceModelEntity
 import com.universalremote.core.database.entity.DeviceProtocolEntity
 import com.universalremote.core.database.entity.FavoriteDeviceEntity
 import com.universalremote.core.database.entity.IRCodeEntity
+import com.universalremote.core.database.entity.IRImportJobEntity
+import com.universalremote.core.database.entity.IRSourceEntity
+import com.universalremote.core.database.entity.IRTestResultEntity
 import com.universalremote.core.database.entity.PairingSessionEntity
 import com.universalremote.core.database.entity.RemoteProfileEntity
 import com.universalremote.core.database.entity.RoomEntity
 import com.universalremote.core.model.ConnectionStatus
+import com.universalremote.core.model.IRVerificationStatus
 import com.universalremote.core.model.RemoteCommandType
 import kotlinx.coroutines.flow.Flow
 
@@ -134,6 +138,57 @@ interface IrProfileDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertIrCodes(codes: List<IRCodeEntity>)
+
+    @Query(
+        """
+        SELECT * FROM remote_profiles
+        WHERE (:query = '' OR name LIKE '%' || :query || '%'
+               OR modelPattern LIKE '%' || :query || '%'
+               OR remoteModelNumber LIKE '%' || :query || '%'
+               OR brandId LIKE '%' || :query || '%')
+        ORDER BY isHardwareVerified DESC, name ASC
+        """
+    )
+    fun searchProfiles(query: String): Flow<List<RemoteProfileEntity>>
+
+    @Query("UPDATE remote_profiles SET isHardwareVerified = :verified, verificationStatus = :status, verificationNotes = :notes WHERE id = :profileId")
+    suspend fun updateProfileVerification(profileId: String, verified: Boolean, status: IRVerificationStatus, notes: String)
+
+    @Query("UPDATE ir_codes SET isHardwareVerified = :verified, verificationStatus = :status WHERE profileId = :profileId AND commandType = :commandType")
+    suspend fun updateCodeVerification(profileId: String, commandType: RemoteCommandType, verified: Boolean, status: IRVerificationStatus)
+}
+
+@Dao
+interface IrDatabaseManagementDao {
+    @Query("SELECT * FROM ir_sources ORDER BY name ASC")
+    fun observeSources(): Flow<List<IRSourceEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSources(sources: List<IRSourceEntity>)
+
+    @Query("SELECT * FROM ir_import_jobs ORDER BY importedAt DESC")
+    fun observeImportJobs(): Flow<List<IRImportJobEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertImportJob(job: IRImportJobEntity)
+
+    @Query("UPDATE ir_import_jobs SET status = :status WHERE id = :jobId")
+    suspend fun updateImportJobStatus(jobId: String, status: String)
+
+    @Query("DELETE FROM ir_codes WHERE importJobId = :jobId")
+    suspend fun deleteCodesForJob(jobId: String)
+
+    @Query("DELETE FROM remote_profiles WHERE importJobId = :jobId")
+    suspend fun deleteProfilesForJob(jobId: String)
+
+    @Query("SELECT * FROM ir_test_results WHERE profileId = :profileId ORDER BY testedAt DESC")
+    fun observeTestResults(profileId: String): Flow<List<IRTestResultEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTestResult(result: IRTestResultEntity)
+
+    @Query("SELECT * FROM ir_codes")
+    suspend fun getAllIrCodes(): List<IRCodeEntity>
 }
 
 @Dao

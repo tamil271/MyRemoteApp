@@ -9,6 +9,7 @@ import com.universalremote.core.model.PairingState
 import com.universalremote.core.model.ProtocolType
 import com.universalremote.core.model.RemoteCommand
 import com.universalremote.core.model.RemoteCommandType
+import kotlinx.coroutines.delay
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -39,7 +40,12 @@ class FireTvAdapter @Inject constructor(
         val ip = device.ipAddress ?: return ConnectionStatus.ERROR
         val meta = device.pairingMetadata
         if (meta != null && meta.startsWith(REST_TOKEN_PREFIX)) {
-            val openRest = PortProber.findFirstOpenPort(ip, listOf(8080), timeoutMs = 1500)
+            var openRest = PortProber.findFirstOpenPort(ip, listOf(8080), timeoutMs = 1500)
+            if (openRest == null) {
+                restClient.wakeRemoteService(ip)
+                delay(600)
+                openRest = PortProber.findFirstOpenPort(ip, listOf(8080), timeoutMs = 1500)
+            }
             return if (openRest != null) ConnectionStatus.CONNECTED else ConnectionStatus.ERROR
         }
         if (meta == "adb_authorized" || device.port == DEFAULT_ADB_PORT) {
@@ -189,7 +195,6 @@ class FireTvAdapter @Inject constructor(
         RemoteCommandType.POWER,
         RemoteCommandType.UP, RemoteCommandType.DOWN, RemoteCommandType.LEFT, RemoteCommandType.RIGHT,
         RemoteCommandType.OK, RemoteCommandType.BACK, RemoteCommandType.HOME, RemoteCommandType.MENU,
-        RemoteCommandType.VOLUME_UP, RemoteCommandType.VOLUME_DOWN, RemoteCommandType.MUTE,
         RemoteCommandType.PLAY, RemoteCommandType.PAUSE, RemoteCommandType.STOP,
         RemoteCommandType.REWIND, RemoteCommandType.FAST_FORWARD,
         RemoteCommandType.NUMBER_0, RemoteCommandType.NUMBER_1, RemoteCommandType.NUMBER_2,

@@ -329,9 +329,13 @@ fun DiagnosticsScreen(
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    onOpenDiagnostics: () -> Unit = {},
+    onOpenIrDatabaseAdmin: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    var showAdvanced by remember { mutableStateOf(false) }
+    var showAdmin by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -341,50 +345,105 @@ fun SettingsScreen(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
-                title = { Text("Settings & Privacy", fontWeight = FontWeight.Bold) }
+                title = { Text("Settings", fontWeight = FontWeight.Bold) }
             )
         }
     ) { padding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(padding),
+            contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemePreference.entries.forEach { theme ->
-                    FilterChip(
-                        selected = prefs.themePreference == theme,
-                        onClick = { viewModel.setTheme(theme) },
-                        label = { Text(theme.name) }
-                    )
+            item {
+                Text("Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemePreference.entries.forEach { theme ->
+                        FilterChip(
+                            selected = prefs.themePreference == theme,
+                            onClick = { viewModel.setTheme(theme) },
+                            label = { Text(theme.name) }
+                        )
+                    }
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Haptic Feedback", style = MaterialTheme.typography.titleSmall)
-                    Text("Vibrate on remote button press", style = MaterialTheme.typography.bodySmall)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Haptic Feedback", style = MaterialTheme.typography.titleSmall)
+                        Text("Vibrate on remote button press", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = prefs.hapticFeedbackEnabled, onCheckedChange = { viewModel.setHaptics(it) })
                 }
-                Switch(checked = prefs.hapticFeedbackEnabled, onCheckedChange = { viewModel.setHaptics(it) })
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Optional Cloud Backup", style = MaterialTheme.typography.titleSmall)
-                    Text("Disabled by default. Local control never requires cloud or login.", style = MaterialTheme.typography.bodySmall)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Optional Cloud Backup", style = MaterialTheme.typography.titleSmall)
+                        Text("Disabled by default. Local control never requires cloud or login.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = prefs.cloudBackupEnabled, onCheckedChange = { viewModel.setCloudBackup(it) })
                 }
-                Switch(checked = prefs.cloudBackupEnabled, onCheckedChange = { viewModel.setCloudBackup(it) })
+            }
+
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Help & About", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("My Remote v1.0.0 • Local-first Wi-Fi, IR & Bluetooth control.", style = MaterialTheme.typography.bodySmall)
+                        Text("IR attribution: irdb by Simon Peter and contributors (https://github.com/probonopd/irdb).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            item {
+                OutlinedButton(
+                    onClick = { showAdvanced = !showAdvanced },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (showAdvanced) "Hide Advanced Settings" else "Advanced Settings")
+                }
+            }
+
+            if (showAdvanced) {
+                item {
+                    OutlinedButton(
+                        onClick = onOpenDiagnostics,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Hardware & Connection Diagnostics")
+                    }
+                }
+                item {
+                    OutlinedButton(
+                        onClick = { showAdmin = !showAdmin },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (showAdmin) "Hide Administrator Tools" else "Administrator Tools")
+                    }
+                }
+                if (showAdmin) {
+                    item {
+                        Button(
+                            onClick = onOpenIrDatabaseAdmin,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("IR Database Import & Management (Admin)")
+                        }
+                    }
+                }
             }
         }
     }

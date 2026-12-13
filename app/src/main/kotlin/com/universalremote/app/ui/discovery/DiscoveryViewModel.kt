@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.universalremote.core.command.CommandRouter
 import com.universalremote.core.database.DeviceRepository
+import com.universalremote.core.database.dao.IrProfileDao
 import com.universalremote.core.database.entity.DeviceBrandEntity
 import com.universalremote.core.database.entity.DeviceModelEntity
 import com.universalremote.core.database.entity.RemoteProfileEntity
@@ -15,8 +16,10 @@ import com.universalremote.core.model.DeviceCategory
 import com.universalremote.core.model.DiscoveryResult
 import com.universalremote.core.model.IrHardwareStatus
 import com.universalremote.core.model.ProtocolType
+import com.universalremote.core.model.RemoteCommandType
 import com.universalremote.core.protocol.bluetooth.BluetoothDiscoveryManager
 import com.universalremote.core.protocol.ir.IrHardwareDetector
+import com.universalremote.core.protocol.ir.UniversalIrImporter
 import com.universalremote.core.protocol.wifi.WifiDiscoveryManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -40,6 +43,8 @@ data class DiscoveryUiState(
     val selectedBrandId: String? = null,
     val modelsForBrand: List<DeviceModelEntity> = emptyList(),
     val irProfilesForBrand: List<RemoteProfileEntity> = emptyList(),
+    val profileSearchQuery: String = "",
+    val searchedProfiles: List<RemoteProfileEntity> = emptyList(),
     val rooms: List<RoomEntity> = emptyList(),
     val irHardwareStatus: IrHardwareStatus = IrHardwareStatus.NoBuiltInEmitter,
     val statusMessage: String? = null
@@ -51,6 +56,8 @@ class DiscoveryViewModel @Inject constructor(
     private val bluetoothDiscoveryManager: BluetoothDiscoveryManager,
     private val irHardwareDetector: IrHardwareDetector,
     private val deviceRepository: DeviceRepository,
+    private val irProfileDao: IrProfileDao,
+    private val irImporter: UniversalIrImporter,
     private val commandRouter: CommandRouter
 ) : ViewModel() {
 
@@ -58,8 +65,14 @@ class DiscoveryViewModel @Inject constructor(
     private val wifiResults = MutableStateFlow<List<DiscoveryResult>>(emptyList())
     private val bluetoothResults = MutableStateFlow<List<DiscoveryResult>>(emptyList())
     private val selectedBrandId = MutableStateFlow<String?>(null)
+    private val profileSearchQuery = MutableStateFlow("")
     private val statusMessage = MutableStateFlow<String?>(null)
     private var wifiScanJob: Job? = null
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val searchedProfilesFlow = profileSearchQuery.flatMapLatest { q ->
+        irProfileDao.searchProfiles(q.trim())
+    }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val modelsFlow = selectedBrandId.flatMapLatest { brandId ->
@@ -79,6 +92,8 @@ class DiscoveryViewModel @Inject constructor(
         selectedBrandId,
         modelsFlow,
         irProfilesFlow,
+        profileSearchQuery,
+        searchedProfilesFlow,
         deviceRepository.observeRooms(),
         statusMessage
     ) { values ->
@@ -92,9 +107,11 @@ class DiscoveryViewModel @Inject constructor(
             selectedBrandId = values[4] as String?,
             modelsForBrand = values[5] as List<DeviceModelEntity>,
             irProfilesForBrand = values[6] as List<RemoteProfileEntity>,
-            rooms = values[7] as List<RoomEntity>,
+            profileSearchQuery = values[7] as String,
+            searchedProfiles = values[8] as List<RemoteProfileEntity>,
+            rooms = values[9] as List<RoomEntity>,
             irHardwareStatus = irHardwareDetector.getHardwareStatus(),
-            statusMessage = values[8] as String?
+            statusMessage = values[10] as String?
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DiscoveryUiState())
 
@@ -147,6 +164,42 @@ class DiscoveryViewModel @Inject constructor(
 
     fun selectBrand(brandId: String) {
         selectedBrandId.value = brandId
+    }
+
+    fun updateProfileSearchQuery(query: String) {
+        profileSearchQuery.value = query
+    }
+
+    fun testIrProfilePower(profileId: String) {
+        viewModelScope.launch {
+            val code = irProfileDao.getCode(profileId, RemoteCommandType.POWER)
+            if (code == null) {
+                statusMessage.value = "No POWER IR code stored for profile $profileId."
+                return@launch
+            }
+            val result = irHardwareDetector.transmitBuiltIn(code.frequencyHz, code.patternMicros.toIntArray())
+            statusMessage.value = result.fold(
+                onSuccess = { "Sent test POWER pulse (${code.frequencyHz} Hz). If TV responded, tap 'Mark Working'." },
+                onFailure = { err -> "IR test failed: ${err.message}" }
+            )
+        }
+    }
+
+    fun recordProfileVerification(profileId: String, deviceModel: String, remoteNumber: String, responded: Boolean) {
+        viewModelScope.launch {
+            irImporter.recordHardwareVerification(
+                profileId = profileId,
+                deviceModel = deviceModel.ifBlank { "Unknown" },
+                remoteModelNumber = remoteNumber,
+                commandType = RemoteCommandType.POWER,
+                deviceResponded = responded
+            )
+            statusMessage.value = if (responded) {
+                "Marked profile $profileId as HARDWARE_VERIFIED."
+            } else {
+                "Recorded test failure for profile $profileId."
+            }
+        }
     }
 
     suspend fun saveDiscoveredDevice(result: DiscoveryResult, roomId: String?): Device? {

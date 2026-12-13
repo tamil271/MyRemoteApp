@@ -1,6 +1,7 @@
 package com.universalremote.core.protocol.wifi
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -54,23 +55,32 @@ class FireTvRestClient @Inject constructor() {
         runCatching { localTvClient.newCall(req).execute().close() }
     }
 
-    suspend fun requestPinDisplay(host: String, friendlyName: String = "Universal Remote"): Result<Unit> =
+    suspend fun requestPinDisplay(host: String, friendlyName: String = "My Remote"): Result<Unit> =
         withContext(Dispatchers.IO) {
             wakeRemoteService(host)
             val body = """{"friendlyName":"${friendlyName.replace("\"", "")}"}""".toRequestBody(jsonMediaType)
-            val req = Request.Builder()
-                .url("https://$host:8080/v1/FireTV/pin/display")
-                .header("X-Api-Key", FIRE_TV_API_KEY)
-                .post(body)
-                .build()
+            var lastError: Throwable? = null
+            // Fire TV's DIAL wake on :8009 can take ~0.5-1.5s to bring up HTTPS on :8080
+            repeat(4) { attempt ->
+                if (attempt > 0) delay(600)
+                val req = Request.Builder()
+                    .url("https://$host:8080/v1/FireTV/pin/display")
+                    .header("X-Api-Key", FIRE_TV_API_KEY)
+                    .header("User-Agent", "okhttp/4.10.0")
+                    .post(body)
+                    .build()
 
-            runCatching {
-                localTvClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) {
-                        throw IllegalStateException("Fire TV PIN display failed (HTTP ${resp.code})")
+                val res = runCatching {
+                    localTvClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) {
+                            throw IllegalStateException("Fire TV PIN display failed (HTTP ${resp.code})")
+                        }
                     }
                 }
+                if (res.isSuccess) return@withContext res
+                lastError = res.exceptionOrNull()
             }
+            Result.failure(lastError ?: IllegalStateException("Fire TV PIN display failed"))
         }
 
     suspend fun verifyPin(host: String, pin: String): Result<String> = withContext(Dispatchers.IO) {
@@ -78,6 +88,7 @@ class FireTvRestClient @Inject constructor() {
         val req = Request.Builder()
             .url("https://$host:8080/v1/FireTV/pin/verify")
             .header("X-Api-Key", FIRE_TV_API_KEY)
+            .header("User-Agent", "okhttp/4.10.0")
             .post(body)
             .build()
 

@@ -9,6 +9,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class RemoteCommandType {
     POWER,
+    POWER_ON,
+    POWER_OFF,
     UP,
     DOWN,
     LEFT,
@@ -40,6 +42,7 @@ enum class RemoteCommandType {
     TEXT_INPUT,
     VOICE_SEARCH,
     INPUT_SOURCE,
+    GUIDE,
     SETTINGS,
     INFO,
     EXIT;

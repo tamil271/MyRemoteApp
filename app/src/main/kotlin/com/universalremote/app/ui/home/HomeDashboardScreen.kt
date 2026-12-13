@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.universalremote.core.command.DeviceCapabilityRegistry
 import com.universalremote.core.model.ConnectionMethod
 import com.universalremote.core.model.ConnectionStatus
 import com.universalremote.core.model.Device
@@ -73,9 +74,6 @@ fun HomeDashboardScreen(
             TopAppBar(
                 title = { Text("My Remotes", fontWeight = FontWeight.Bold) },
                 actions = {
-                    IconButton(onClick = onOpenDiagnostics) {
-                        Icon(Icons.Rounded.MonitorHeart, contentDescription = "Diagnostics")
-                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Rounded.Settings, contentDescription = "Settings")
                     }
@@ -97,75 +95,30 @@ fun HomeDashboardScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        FilterChip(
-                            selected = state.selectedRoomId == null,
-                            onClick = { viewModel.selectRoom(null) },
-                            label = { Text("All Rooms") }
-                        )
-                    }
-                    items(state.rooms) { room ->
-                        FilterChip(
-                            selected = state.selectedRoomId == room.id,
-                            onClick = { viewModel.selectRoom(room.id) },
-                            label = { Text(room.name) }
-                        )
-                    }
-                    item {
-                        AssistChip(
-                            onClick = { showAddRoomDialog = true },
-                            label = { Text("+ Room") }
-                        )
-                    }
-                }
-            }
-
-            if (state.favoriteDevices.isNotEmpty()) {
+            if (state.allDevices.isNotEmpty() || state.selectedRoomId != null || state.rooms.size > 3) {
                 item {
-                    Text(
-                        "Favorites",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(state.favoriteDevices, key = { "fav_${it.id}" }) { device ->
-                            Card(
-                                modifier = Modifier.clickable { onOpenRemote(device.id) },
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                                )
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Text(device.name, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        "${device.manufacturer} • ${device.connectionMethod.name}",
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                }
-                            }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            FilterChip(
+                                selected = state.selectedRoomId == null,
+                                onClick = { viewModel.selectRoom(null) },
+                                label = { Text("All Rooms") }
+                            )
+                        }
+                        items(state.rooms) { room ->
+                            FilterChip(
+                                selected = state.selectedRoomId == room.id,
+                                onClick = { viewModel.selectRoom(room.id) },
+                                label = { Text(room.name) }
+                            )
+                        }
+                        item {
+                            AssistChip(
+                                onClick = { showAddRoomDialog = true },
+                                label = { Text("+ Room") }
+                            )
                         }
                     }
-                }
-            }
-
-            if (state.recentDevices.isNotEmpty()) {
-                item {
-                    Text(
-                        "Recently Used",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                items(state.recentDevices.take(3), key = { "recent_${it.id}" }) { device ->
-                    DeviceCard(
-                        device = device,
-                        onClick = { onOpenRemote(device.id) },
-                        onToggleFavorite = { viewModel.toggleFavorite(device) },
-                        onSettings = { onOpenDeviceSettings(device.id) }
-                    )
                 }
             }
 
@@ -192,7 +145,7 @@ fun HomeDashboardScreen(
                             )
                             Text("No devices added yet", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Tap 'Add Device' to scan your local Wi-Fi network, check paired Bluetooth devices, or configure an IR TV / Set-Top Box.",
+                                "Tap 'Add Device' below to add your TV, Fire Stick, or Set-Top Box.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -207,6 +160,53 @@ fun HomeDashboardScreen(
                         onToggleFavorite = { viewModel.toggleFavorite(device) },
                         onSettings = { onOpenDeviceSettings(device.id) }
                     )
+                }
+            }
+
+            if (state.allDevices.size > 3 && state.recentDevices.isNotEmpty()) {
+                item {
+                    Text(
+                        "Recently Used",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                items(state.recentDevices.take(3), key = { "recent_${it.id}" }) { device ->
+                    DeviceCard(
+                        device = device,
+                        onClick = { onOpenRemote(device.id) },
+                        onToggleFavorite = { viewModel.toggleFavorite(device) },
+                        onSettings = { onOpenDeviceSettings(device.id) }
+                    )
+                }
+            }
+
+            if (state.favoriteDevices.isNotEmpty()) {
+                item {
+                    Text(
+                        "Favorites",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(state.favoriteDevices, key = { "fav_${it.id}" }) { device ->
+                            Card(
+                                modifier = Modifier.clickable { onOpenRemote(device.id) },
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                                )
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text(device.name, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        DeviceCapabilityRegistry.friendlyProtocolLabel(device.protocol),
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -275,7 +275,7 @@ private fun DeviceCard(
                 Column {
                     Text(device.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "${device.manufacturer} • ${device.protocol.name}",
+                        "${device.manufacturer} • ${DeviceCapabilityRegistry.friendlyProtocolLabel(device.protocol)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -307,7 +307,7 @@ fun StatusPill(status: ConnectionStatus) {
     }
     Surface(color = containerColor, shape = MaterialTheme.shapes.small) {
         Text(
-            text = status.name,
+            text = DeviceCapabilityRegistry.friendlyStatusLabel(status),
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
         )

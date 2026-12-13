@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.universalremote.core.command.CommandRouter
+import com.universalremote.core.command.DeviceCapabilities
+import com.universalremote.core.command.DeviceCapabilityRegistry
 import com.universalremote.core.database.DeviceRepository
 import com.universalremote.core.model.CommandResult
 import com.universalremote.core.model.Device
@@ -11,10 +13,13 @@ import com.universalremote.core.model.RemoteCommand
 import com.universalremote.core.model.RemoteCommandType
 import com.universalremote.core.security.UserPreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -27,7 +32,8 @@ data class RemoteUiState(
     val isConnecting: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val showNumberPad: Boolean = false,
-    val showKeyboardSheet: Boolean = false
+    val showKeyboardSheet: Boolean = false,
+    val capabilities: DeviceCapabilities? = null
 )
 
 @HiltViewModel
@@ -35,6 +41,7 @@ class RemoteViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val deviceRepository: DeviceRepository,
     private val commandRouter: CommandRouter,
+    private val capabilityRegistry: DeviceCapabilityRegistry,
     private val preferencesRepository: UserPreferencesRepository
 ) : ViewModel() {
 
@@ -45,6 +52,18 @@ class RemoteViewModel @Inject constructor(
     private val isConnecting = MutableStateFlow(false)
     private val showNumberPad = MutableStateFlow(false)
     private val showKeyboardSheet = MutableStateFlow(false)
+    private var lastCommandType: RemoteCommandType? = null
+    private var lastCommandAtMs: Long = 0L
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val capabilitiesFlow = combine(
+        activeDeviceId,
+        deviceRepository.observeAllDevices()
+    ) { devId, all ->
+        all.firstOrNull { it.id == devId } ?: all.firstOrNull()
+    }.distinctUntilChanged().mapLatest { dev ->
+        dev?.let { capabilityRegistry.resolveCapabilities(it) }
+    }
 
     val uiState: StateFlow<RemoteUiState> = combine(
         activeDeviceId,
@@ -54,7 +73,8 @@ class RemoteViewModel @Inject constructor(
         isConnecting,
         preferencesRepository.preferences,
         showNumberPad,
-        showKeyboardSheet
+        showKeyboardSheet,
+        capabilitiesFlow
     ) { values ->
         val devId = values[0] as String
         @Suppress("UNCHECKED_CAST")
@@ -65,6 +85,7 @@ class RemoteViewModel @Inject constructor(
         val prefs = values[5] as com.universalremote.core.security.UserPreferences
         val numPad = values[6] as Boolean
         val keyboard = values[7] as Boolean
+        val caps = values[8] as DeviceCapabilities?
 
         val selected = all.firstOrNull { it.id == devId } ?: all.firstOrNull()
         RemoteUiState(
@@ -75,7 +96,8 @@ class RemoteViewModel @Inject constructor(
             isConnecting = connecting,
             hapticsEnabled = prefs.hapticFeedbackEnabled,
             showNumberPad = numPad,
-            showKeyboardSheet = keyboard
+            showKeyboardSheet = keyboard,
+            capabilities = caps
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RemoteUiState())
 
@@ -103,6 +125,13 @@ class RemoteViewModel @Inject constructor(
 
     fun sendCommand(type: RemoteCommandType, payload: String? = null) {
         val device = uiState.value.device ?: return
+        val now = System.currentTimeMillis()
+        val debounceMs = if (type == RemoteCommandType.VOLUME_UP || type == RemoteCommandType.VOLUME_DOWN) 80L else 220L
+        if (payload == null && type == lastCommandType && (now - lastCommandAtMs) < debounceMs) {
+            return
+        }
+        lastCommandType = type
+        lastCommandAtMs = now
         viewModelScope.launch {
             val result = commandRouter.dispatch(device, RemoteCommand(type = type, payload = payload))
             when (result) {

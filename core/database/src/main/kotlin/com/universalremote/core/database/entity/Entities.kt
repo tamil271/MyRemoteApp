@@ -7,6 +7,7 @@ import androidx.room.PrimaryKey
 import com.universalremote.core.model.ConnectionMethod
 import com.universalremote.core.model.ConnectionStatus
 import com.universalremote.core.model.DeviceCategory
+import com.universalremote.core.model.IRVerificationStatus
 import com.universalremote.core.model.ProtocolType
 import com.universalremote.core.model.RemoteCommandType
 
@@ -59,7 +60,7 @@ data class DeviceProtocolEntity(
 
 @Entity(
     tableName = "remote_profiles",
-    indices = [Index("brandId"), Index("protocol")]
+    indices = [Index("brandId"), Index("protocol"), Index("importJobId")]
 )
 data class RemoteProfileEntity(
     @PrimaryKey val id: String,
@@ -69,7 +70,14 @@ data class RemoteProfileEntity(
     val category: DeviceCategory,
     val protocol: ProtocolType,
     val isHardwareVerified: Boolean,
-    val verificationNotes: String
+    val verificationNotes: String,
+    val remoteModelNumber: String = "",
+    val sourceId: String = "builtin",
+    val licence: String = "Internal",
+    val databaseVersion: String = "1.0.0",
+    val verificationStatus: IRVerificationStatus = if (isHardwareVerified) IRVerificationStatus.HARDWARE_VERIFIED else IRVerificationStatus.REQUIRES_TESTING,
+    val importJobId: String? = null,
+    val importedAt: Long = 0L
 )
 
 @Entity(
@@ -82,7 +90,7 @@ data class RemoteProfileEntity(
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("profileId"), Index("commandType")]
+    indices = [Index("profileId"), Index("commandType"), Index("importJobId")]
 )
 data class IRCodeEntity(
     @PrimaryKey val id: String,
@@ -91,7 +99,59 @@ data class IRCodeEntity(
     val irProtocol: String,
     val frequencyHz: Int,
     val patternMicros: List<Int>,
-    val isHardwareVerified: Boolean
+    val isHardwareVerified: Boolean,
+    val originalButtonName: String = "",
+    val deviceCode: Int? = null,
+    val subdeviceCode: Int? = null,
+    val functionCode: Int? = null,
+    val prontoHex: String? = null,
+    val importJobId: String? = null,
+    val verificationStatus: IRVerificationStatus = if (isHardwareVerified) IRVerificationStatus.HARDWARE_VERIFIED else IRVerificationStatus.IMPORTED
+)
+
+@Entity(tableName = "ir_sources")
+data class IRSourceEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val repositoryUrl: String,
+    val licence: String,
+    val attributionRequired: Boolean,
+    val attributionText: String,
+    val commercialRedistributionAllowed: Boolean,
+    val format: String,
+    val notes: String
+)
+
+@Entity(tableName = "ir_import_jobs")
+data class IRImportJobEntity(
+    @PrimaryKey val id: String,
+    val sourceId: String,
+    val sourceName: String,
+    val format: String,
+    val databaseVersion: String,
+    val importedAt: Long,
+    val totalRows: Int,
+    val validRows: Int,
+    val invalidRows: Int,
+    val duplicateRows: Int,
+    val status: String,
+    val summaryNotes: String
+)
+
+@Entity(
+    tableName = "ir_test_results",
+    indices = [Index("profileId")]
+)
+data class IRTestResultEntity(
+    @PrimaryKey val id: String,
+    val profileId: String,
+    val deviceModel: String,
+    val remoteModelNumber: String,
+    val commandType: RemoteCommandType,
+    val testedAt: Long,
+    val deviceResponded: Boolean,
+    val status: IRVerificationStatus,
+    val notes: String = ""
 )
 
 @Entity(

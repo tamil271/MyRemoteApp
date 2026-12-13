@@ -4,6 +4,7 @@ import androidx.room.TypeConverter
 import com.universalremote.core.model.ConnectionMethod
 import com.universalremote.core.model.ConnectionStatus
 import com.universalremote.core.model.DeviceCategory
+import com.universalremote.core.model.IRVerificationStatus
 import com.universalremote.core.model.ProtocolType
 import com.universalremote.core.model.RemoteCommandType
 import kotlinx.serialization.encodeToString
@@ -62,4 +63,11 @@ class RemoteTypeConverters {
         if (encoded.isBlank()) return emptyList()
         return json.decodeFromString(encoded)
     }
+
+    @TypeConverter
+    fun fromIRVerificationStatus(value: IRVerificationStatus): String = value.name
+
+    @TypeConverter
+    fun toIRVerificationStatus(value: String): IRVerificationStatus =
+        runCatching { IRVerificationStatus.valueOf(value) }.getOrDefault(IRVerificationStatus.IMPORTED)
 }

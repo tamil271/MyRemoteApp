@@ -33,6 +33,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.universalremote.core.command.DeviceCapabilityRegistry
 import com.universalremote.core.model.CompatibilityStatus
 import com.universalremote.core.model.DeviceCategory
 import com.universalremote.core.model.DiscoveryResult
@@ -148,6 +150,11 @@ fun DiscoveryScreen(
                 2 -> ManualAndIrSetupTab(
                     state = state,
                     onSelectBrand = { viewModel.selectBrand(it) },
+                    onSearchProfile = { viewModel.updateProfileSearchQuery(it) },
+                    onTestProfilePower = { viewModel.testIrProfilePower(it) },
+                    onVerifyProfile = { profileId, model, responded ->
+                        viewModel.recordProfileVerification(profileId, model, "", responded)
+                    },
                     onSaveManual = { name, brandName, modelName, category, protocol, ip, port, irProfileId ->
                         scope.launch {
                             val saved = viewModel.addManualDevice(
@@ -247,6 +254,9 @@ private fun DiscoveryResultCard(result: DiscoveryResult, onClick: () -> Unit) {
 private fun ManualAndIrSetupTab(
     state: DiscoveryUiState,
     onSelectBrand: (String) -> Unit,
+    onSearchProfile: (String) -> Unit,
+    onTestProfilePower: (String) -> Unit,
+    onVerifyProfile: (profileId: String, model: String, responded: Boolean) -> Unit,
     onSaveManual: (
         name: String,
         brand: String,
@@ -263,9 +273,17 @@ private fun ManualAndIrSetupTab(
     var portText by remember { mutableStateOf("") }
     var selectedModelId by remember { mutableStateOf<String?>(null) }
     var selectedIrProfileId by remember { mutableStateOf<String?>(null) }
+    var selectedCategoryFilter by remember { mutableStateOf("All") }
+    var showAdvanced by remember { mutableStateOf(false) }
 
     val selectedBrand = state.brands.firstOrNull { it.id == state.selectedBrandId }
     val selectedModel = state.modelsForBrand.firstOrNull { it.id == selectedModelId }
+
+    LaunchedEffect(state.modelsForBrand) {
+        if (selectedModelId == null || state.modelsForBrand.none { it.id == selectedModelId }) {
+            selectedModelId = state.modelsForBrand.firstOrNull()?.id
+        }
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -278,16 +296,66 @@ private fun ManualAndIrSetupTab(
                 IrHardwareStatus.NoBuiltInEmitter -> "No built-in IR blaster detected on this phone"
             }
             Text(irText, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = state.profileSearchQuery,
+                onValueChange = onSearchProfile,
+                label = { Text("Search IR brand, model, or remote #") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            if (state.profileSearchQuery.isNotBlank() && state.searchedProfiles.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                state.searchedProfiles.take(5).forEach { p ->
+                    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("${p.name} • ${p.protocol.name} [${p.verificationStatus.name}]", style = MaterialTheme.typography.labelLarge)
+                            Text("Source: ${p.sourceId} • Model: ${p.modelPattern}", style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(onClick = { onTestProfilePower(p.id) }) { Text("Test Power") }
+                                OutlinedButton(onClick = { onVerifyProfile(p.id, p.modelPattern, true) }) { Text("Mark Working") }
+                                Button(onClick = {
+                                    onSaveManual(
+                                        deviceName.ifBlank { p.name },
+                                        p.brandId,
+                                        p.modelPattern,
+                                        p.category,
+                                        p.protocol,
+                                        null,
+                                        null,
+                                        p.id
+                                    )
+                                }) { Text("Use") }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         item {
+            Text("Device Type", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("All", "TV", "Streaming", "DTH Box").forEach { cat ->
+                    FilterChip(
+                        selected = selectedCategoryFilter == cat,
+                        onClick = { selectedCategoryFilter = cat },
+                        label = { Text(cat) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
             Text("1. Select Brand", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Simple wrap-friendly column of brand chips
+            val filteredBrands = when (selectedCategoryFilter) {
+                "DTH Box" -> state.brands.filter { it.id in setOf("tata_play", "airtel", "dish_tv", "sun_direct", "videocon_d2h") }
+                "Streaming" -> state.brands.filter { it.id in setOf("amazon", "google") }
+                "TV" -> state.brands.filter { it.id !in setOf("tata_play", "airtel", "dish_tv", "sun_direct", "videocon_d2h", "amazon", "google") }
+                else -> state.brands
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                state.brands.chunked(3).forEach { rowBrands ->
+                filteredBrands.chunked(3).forEach { rowBrands ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowBrands.forEach { brand ->
                             FilterChip(
@@ -314,16 +382,27 @@ private fun ManualAndIrSetupTab(
                         FilterChip(
                             selected = model.id == selectedModelId,
                             onClick = { selectedModelId = model.id },
-                            label = { Text("${model.modelName} (${model.defaultProtocol.name})") }
+                            label = { Text("${model.modelName} • ${DeviceCapabilityRegistry.friendlyProtocolLabel(model.defaultProtocol)}") }
                         )
                     }
                 }
             }
         }
 
-        if (selectedModel != null && selectedModel.defaultProtocol.name.startsWith("IR_") && state.irProfilesForBrand.isNotEmpty()) {
+        if (selectedModel != null) {
             item {
-                Text("3. Select IR Profile", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                OutlinedButton(
+                    onClick = { showAdvanced = !showAdvanced },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (showAdvanced) "Hide Advanced Options" else "Advanced Options (IP, Port & IR Profiles)")
+                }
+            }
+        }
+
+        if (showAdvanced && selectedModel != null && selectedModel.defaultProtocol.name.startsWith("IR_") && state.irProfilesForBrand.isNotEmpty()) {
+            item {
+                Text("Select IR Profile", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 state.irProfilesForBrand.forEach { profile ->
                     FilterChip(
                         selected = profile.id == selectedIrProfileId,
@@ -334,7 +413,7 @@ private fun ManualAndIrSetupTab(
             }
         }
 
-        if (selectedModel != null && !selectedModel.defaultProtocol.name.startsWith("IR_")) {
+        if (showAdvanced && selectedModel != null && !selectedModel.defaultProtocol.name.startsWith("IR_")) {
             item {
                 OutlinedTextField(
                     value = ipAddress,
@@ -364,7 +443,7 @@ private fun ManualAndIrSetupTab(
             )
             Spacer(Modifier.height(12.dp))
             Button(
-                enabled = selectedBrand != null && selectedModel != null,
+                enabled = (selectedBrand != null && selectedModel != null) || deviceName.isNotBlank(),
                 onClick = {
                     if (selectedBrand != null && selectedModel != null) {
                         onSaveManual(
@@ -376,6 +455,17 @@ private fun ManualAndIrSetupTab(
                             ipAddress.takeIf { it.isNotBlank() },
                             portText.toIntOrNull(),
                             selectedIrProfileId ?: state.irProfilesForBrand.firstOrNull()?.id
+                        )
+                    } else if (deviceName.isNotBlank()) {
+                        onSaveManual(
+                            deviceName.trim(),
+                            deviceName.trim(),
+                            "Normal TV Remote (NEC 38kHz)",
+                            DeviceCategory.TRADITIONAL_TV,
+                            ProtocolType.IR_NEC,
+                            null,
+                            null,
+                            "ir_normal_tv_nec"
                         )
                     }
                 },

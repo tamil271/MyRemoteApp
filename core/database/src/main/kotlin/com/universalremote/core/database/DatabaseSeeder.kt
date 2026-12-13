@@ -3,11 +3,14 @@ package com.universalremote.core.database
 import com.universalremote.core.database.entity.DeviceBrandEntity
 import com.universalremote.core.database.entity.DeviceModelEntity
 import com.universalremote.core.database.entity.DeviceProtocolEntity
+import com.universalremote.core.database.entity.IRCodeEntity
+import com.universalremote.core.database.entity.IRSourceEntity
 import com.universalremote.core.database.entity.RemoteProfileEntity
 import com.universalremote.core.database.entity.RoomEntity
 import com.universalremote.core.model.ConnectionMethod
 import com.universalremote.core.model.DeviceCategory
 import com.universalremote.core.model.ProtocolType
+import com.universalremote.core.model.RemoteCommandType
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,6 +26,56 @@ class DatabaseSeeder @Inject constructor(
         val roomDao = database.roomDao()
         val catalogDao = database.catalogDao()
         val irProfileDao = database.irProfileDao()
+        val irManagementDao = database.irManagementDao()
+
+        irManagementDao.upsertSources(
+            listOf(
+                IRSourceEntity(
+                    id = "probonopd_irdb",
+                    name = "probonopd/irdb",
+                    repositoryUrl = "https://github.com/probonopd/irdb",
+                    licence = "Permissive (Attribution Required)",
+                    attributionRequired = true,
+                    attributionText = "irdb by Simon Peter and contributors (https://github.com/probonopd/irdb)",
+                    commercialRedistributionAllowed = true,
+                    format = "CSV (functionname,protocol,device,subdevice,function)",
+                    notes = "Crowdsourced protocol/device/subdevice/function CSV repository."
+                ),
+                IRSourceEntity(
+                    id = "maxpi_irdb",
+                    name = "MaxPi-Dude/irdb-infrared-remote-control-codes",
+                    repositoryUrl = "https://github.com/MaxPi-Dude/irdb-infrared-remote-control-codes",
+                    licence = "Community / Fork of probonopd/irdb",
+                    attributionRequired = true,
+                    attributionText = "MaxPi-Dude & probonopd/irdb contributors",
+                    commercialRedistributionAllowed = true,
+                    format = "JSON / Pronto Hex / Text",
+                    notes = "Community fork/mirror with Pronto Hex and JSON wrappers."
+                ),
+                IRSourceEntity(
+                    id = "openinfrared",
+                    name = "openinfrared/database",
+                    repositoryUrl = "https://github.com/openinfrared/database",
+                    licence = "GPL-2.0 (Copyleft)",
+                    attributionRequired = true,
+                    attributionText = "openinfrared/database (GPL-2.0)",
+                    commercialRedistributionAllowed = false,
+                    format = "JSON (Pronto Hex)",
+                    notes = "GPL-2.0 copyleft dataset; user-initiated local import only unless app is GPL-2.0."
+                ),
+                IRSourceEntity(
+                    id = "irremote_esp8266",
+                    name = "crankyoldgit/IRremoteESP8266",
+                    repositoryUrl = "https://github.com/crankyoldgit/IRremoteESP8266",
+                    licence = "LGPL-2.1",
+                    attributionRequired = true,
+                    attributionText = "IRremoteESP8266 contributors (LGPL-2.1)",
+                    commercialRedistributionAllowed = true,
+                    format = "Protocol Spec / Raw / State-Based AC",
+                    notes = "Protocol timing reference including state-based AC encoders."
+                )
+            )
+        )
 
         roomDao.insertAllIgnore(
             listOf(
@@ -126,6 +179,8 @@ class DatabaseSeeder @Inject constructor(
         )
 
         val brands = listOf(
+            DeviceBrandEntity("normal_tv", "Normal TV (IR)", supportsWifi = false, supportsIr = true, supportsBluetooth = false),
+            DeviceBrandEntity("haier", "Haier", supportsWifi = true, supportsIr = true, supportsBluetooth = true),
             DeviceBrandEntity("samsung", "Samsung", supportsWifi = true, supportsIr = true, supportsBluetooth = true),
             DeviceBrandEntity("lg", "LG", supportsWifi = true, supportsIr = true, supportsBluetooth = true),
             DeviceBrandEntity("sony", "Sony", supportsWifi = true, supportsIr = true, supportsBluetooth = true),
@@ -143,6 +198,11 @@ class DatabaseSeeder @Inject constructor(
         catalogDao.insertBrands(brands)
 
         val models = listOf(
+            DeviceModelEntity("normal_tv_nec", "normal_tv", "Normal TV Remote (NEC 38kHz)", DeviceCategory.TRADITIONAL_TV, ProtocolType.IR_NEC),
+            DeviceModelEntity("normal_tv_samsung", "normal_tv", "Normal TV Remote (Samsung32)", DeviceCategory.TRADITIONAL_TV, ProtocolType.IR_SAMSUNG32),
+            DeviceModelEntity("normal_tv_sony", "normal_tv", "Normal TV Remote (Sony SIRC)", DeviceCategory.TRADITIONAL_TV, ProtocolType.IR_SONY_SIRC),
+            DeviceModelEntity("haier_ir_tv", "haier", "Haier TV (IR Remote)", DeviceCategory.TRADITIONAL_TV, ProtocolType.IR_NEC),
+            DeviceModelEntity("haier_android_tv", "haier", "Haier Android / Google TV (Wi-Fi)", DeviceCategory.ANDROID_TV, ProtocolType.ANDROID_TV_REMOTE),
             DeviceModelEntity("samsung_smart_tv", "samsung", "Smart TV (Tizen)", DeviceCategory.SMART_TV, ProtocolType.SAMSUNG_WS),
             DeviceModelEntity("samsung_ir_tv", "samsung", "Traditional / IR TV", DeviceCategory.TRADITIONAL_TV, ProtocolType.IR_SAMSUNG32),
             DeviceModelEntity("lg_webos", "lg", "webOS Smart TV", DeviceCategory.SMART_TV, ProtocolType.LG_WEBOS_SSAP),
@@ -167,6 +227,11 @@ class DatabaseSeeder @Inject constructor(
         // Register profile templates; marked isHardwareVerified = false until verified against real hardware.
         irProfileDao.upsertProfiles(
             listOf(
+                RemoteProfileEntity("ir_normal_tv_nec", "normal_tv", "Normal TV (Standard NEC)", "Standard NEC 38kHz TV Remote", DeviceCategory.TRADITIONAL_TV, ProtocolType.IR_NEC, false, "Standard NEC template; verify with your TV"),
+                RemoteProfileEntity("ir_normal_tv_samsung", "normal_tv", "Normal TV (Samsung32)", "Standard Samsung32 TV Remote", DeviceCategory.TRADITIONAL_TV, ProtocolType.IR_SAMSUNG32, false, "Standard Samsung32 template; verify with your TV"),
+                RemoteProfileEntity("ir_haier_tv_1", "haier", "Haier TV (Code Set 1 - 0x00)", "Haier NEC 0x00FF TV Profile", DeviceCategory.TRADITIONAL_TV, ProtocolType.IR_NEC, false, "Haier NEC 0x00 code set"),
+                RemoteProfileEntity("ir_haier_tv_2", "haier", "Haier TV (Code Set 2 - 0x04)", "Haier NEC 0x04 TV Profile", DeviceCategory.TRADITIONAL_TV, ProtocolType.IR_NEC, false, "Haier NEC 0x04 code set"),
+                RemoteProfileEntity("ir_haier_tv_3", "haier", "Haier TV (Code Set 3 - 0xBF)", "Haier NEC 0xBF TV Profile", DeviceCategory.TRADITIONAL_TV, ProtocolType.IR_NEC, false, "Haier NEC 0xBF OEM code set"),
                 RemoteProfileEntity("ir_samsung_tv_1", "samsung", "Samsung TV (Standard)", "Samsung IR Profile #1", DeviceCategory.TRADITIONAL_TV, ProtocolType.IR_SAMSUNG32, false, "Pending physical hardware verification"),
                 RemoteProfileEntity("ir_lg_tv_1", "lg", "LG TV (NEC)", "LG IR Profile #1", DeviceCategory.TRADITIONAL_TV, ProtocolType.IR_NEC, false, "Pending physical hardware verification"),
                 RemoteProfileEntity("ir_sony_tv_1", "sony", "Sony TV (SIRC 12-bit)", "Sony IR Profile #1", DeviceCategory.TRADITIONAL_TV, ProtocolType.IR_SONY_SIRC, false, "Pending physical hardware verification"),
@@ -180,5 +245,132 @@ class DatabaseSeeder @Inject constructor(
                 RemoteProfileEntity("ir_videocon_1", "videocon_d2h", "Videocon d2h STB", "Videocon d2h IR Profile #1", DeviceCategory.DTH_SET_TOP_BOX, ProtocolType.IR_NEC, false, "Pending physical hardware verification")
             )
         )
+
+        val necCommands = mapOf(
+            RemoteCommandType.POWER to 0x08,
+            RemoteCommandType.INPUT_SOURCE to 0x0B,
+            RemoteCommandType.VOLUME_UP to 0x02,
+            RemoteCommandType.VOLUME_DOWN to 0x03,
+            RemoteCommandType.MUTE to 0x09,
+            RemoteCommandType.CHANNEL_UP to 0x00,
+            RemoteCommandType.CHANNEL_DOWN to 0x01,
+            RemoteCommandType.UP to 0x40,
+            RemoteCommandType.DOWN to 0x41,
+            RemoteCommandType.LEFT to 0x07,
+            RemoteCommandType.RIGHT to 0x06,
+            RemoteCommandType.OK to 0x44,
+            RemoteCommandType.BACK to 0x28,
+            RemoteCommandType.HOME to 0x79,
+            RemoteCommandType.MENU to 0x43,
+            RemoteCommandType.NUMBER_0 to 0x10,
+            RemoteCommandType.NUMBER_1 to 0x11,
+            RemoteCommandType.NUMBER_2 to 0x12,
+            RemoteCommandType.NUMBER_3 to 0x13,
+            RemoteCommandType.NUMBER_4 to 0x14,
+            RemoteCommandType.NUMBER_5 to 0x15,
+            RemoteCommandType.NUMBER_6 to 0x16,
+            RemoteCommandType.NUMBER_7 to 0x17,
+            RemoteCommandType.NUMBER_8 to 0x18,
+            RemoteCommandType.NUMBER_9 to 0x19
+        )
+        irProfileDao.upsertIrCodes(
+            necCommands.map { (cmd, code) ->
+                IRCodeEntity(
+                    id = "ir_normal_tv_nec_${cmd.name}",
+                    profileId = "ir_normal_tv_nec",
+                    commandType = cmd,
+                    irProtocol = "NEC",
+                    frequencyHz = 38_000,
+                    patternMicros = encodeStandardNec(address = 0x04, command = code),
+                    isHardwareVerified = false
+                )
+            }
+        )
+
+        val haierSet1 = mapOf(
+            RemoteCommandType.POWER to 0x45,
+            RemoteCommandType.MUTE to 0x47,
+            RemoteCommandType.VOLUME_UP to 0x09,
+            RemoteCommandType.VOLUME_DOWN to 0x15,
+            RemoteCommandType.CHANNEL_UP to 0x46,
+            RemoteCommandType.CHANNEL_DOWN to 0x44,
+            RemoteCommandType.UP to 0x40,
+            RemoteCommandType.DOWN to 0x19,
+            RemoteCommandType.LEFT to 0x07,
+            RemoteCommandType.RIGHT to 0x0D,
+            RemoteCommandType.OK to 0x1C,
+            RemoteCommandType.BACK to 0x43,
+            RemoteCommandType.MENU to 0x4A,
+            RemoteCommandType.HOME to 0x42,
+            RemoteCommandType.INPUT_SOURCE to 0x52,
+            RemoteCommandType.NUMBER_0 to 0x16,
+            RemoteCommandType.NUMBER_1 to 0x0C,
+            RemoteCommandType.NUMBER_2 to 0x18,
+            RemoteCommandType.NUMBER_3 to 0x5E,
+            RemoteCommandType.NUMBER_4 to 0x08,
+            RemoteCommandType.NUMBER_5 to 0x1C,
+            RemoteCommandType.NUMBER_6 to 0x5A,
+            RemoteCommandType.NUMBER_7 to 0x42,
+            RemoteCommandType.NUMBER_8 to 0x52,
+            RemoteCommandType.NUMBER_9 to 0x4A
+        )
+        irProfileDao.upsertIrCodes(
+            haierSet1.map { (cmd, code) ->
+                IRCodeEntity(
+                    id = "ir_haier_tv_1_${cmd.name}",
+                    profileId = "ir_haier_tv_1",
+                    commandType = cmd,
+                    irProtocol = "NEC",
+                    frequencyHz = 38_000,
+                    patternMicros = encodeStandardNec(address = 0x00, command = code),
+                    isHardwareVerified = false
+                )
+            }
+        )
+
+        val haierSet2 = necCommands + (RemoteCommandType.POWER to 0x18)
+        irProfileDao.upsertIrCodes(
+            haierSet2.map { (cmd, code) ->
+                IRCodeEntity(
+                    id = "ir_haier_tv_2_${cmd.name}",
+                    profileId = "ir_haier_tv_2",
+                    commandType = cmd,
+                    irProtocol = "NEC",
+                    frequencyHz = 38_000,
+                    patternMicros = encodeStandardNec(address = 0x04, command = code),
+                    isHardwareVerified = false
+                )
+            }
+        )
+
+        irProfileDao.upsertIrCodes(
+            necCommands.map { (cmd, code) ->
+                IRCodeEntity(
+                    id = "ir_haier_tv_3_${cmd.name}",
+                    profileId = "ir_haier_tv_3",
+                    commandType = cmd,
+                    irProtocol = "NEC",
+                    frequencyHz = 38_000,
+                    patternMicros = encodeStandardNec(address = 0xBF, command = code),
+                    isHardwareVerified = false
+                )
+            }
+        )
+    }
+
+    private fun encodeStandardNec(address: Int, command: Int): List<Int> {
+        val frame = (address and 0xFF) or
+            (((address.inv()) and 0xFF) shl 8) or
+            ((command and 0xFF) shl 16) or
+            (((command.inv()) and 0xFF) shl 24)
+        val out = ArrayList<Int>(67)
+        out.add(9000)
+        out.add(4500)
+        for (i in 0 until 32) {
+            out.add(560)
+            out.add(if (((frame ushr i) and 1) == 1) 1690 else 560)
+        }
+        out.add(560)
+        return out
     }
 }

@@ -22,17 +22,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Input
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Input
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Menu
@@ -205,163 +205,211 @@ fun UniversalRemoteScreen(
                         modifier = Modifier.padding(12.dp)
                     )
                 }
+            } ?: state.capabilities?.let { caps ->
+                Text(
+                    text = "${caps.connectionLabel} • ${caps.compatibilitySummary}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
-            // Top Action Row: Power, Input, Menu, Info
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(
-                    onClick = { dispatch(RemoteCommandType.POWER) },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.size(56.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
-                ) {
-                    Icon(Icons.Rounded.PowerSettingsNew, contentDescription = "Power")
-                }
+            val caps = state.capabilities
+            val supported = caps?.supportedCommands ?: emptySet()
 
-                FilledTonalIconButton(onClick = { dispatch(RemoteCommandType.INPUT_SOURCE) }) {
-                    Icon(Icons.Rounded.Input, contentDescription = "Source")
-                }
-                FilledTonalIconButton(onClick = { dispatch(RemoteCommandType.MENU) }) {
-                    Icon(Icons.Rounded.Menu, contentDescription = "Menu")
-                }
-                FilledTonalIconButton(onClick = { dispatch(RemoteCommandType.INFO) }) {
-                    Icon(Icons.Rounded.Info, contentDescription = "Info")
-                }
-            }
-
-            // Ergonomic D-Pad
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.size(220.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    IconButton(onClick = { dispatch(RemoteCommandType.UP) }) {
-                        Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Up", modifier = Modifier.size(34.dp))
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = { dispatch(RemoteCommandType.LEFT) }) {
-                            Icon(Icons.Rounded.KeyboardArrowLeft, contentDescription = "Left", modifier = Modifier.size(34.dp))
-                        }
-                        Button(
-                            onClick = { dispatch(RemoteCommandType.OK) },
-                            shape = CircleShape,
-                            modifier = Modifier.size(72.dp),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
-                        ) {
-                            Text("OK", fontWeight = FontWeight.Bold)
-                        }
-                        IconButton(onClick = { dispatch(RemoteCommandType.RIGHT) }) {
-                            Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = "Right", modifier = Modifier.size(34.dp))
-                        }
-                    }
-                    IconButton(onClick = { dispatch(RemoteCommandType.DOWN) }) {
-                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Down", modifier = Modifier.size(34.dp))
-                    }
-                }
-            }
-
-            // Back / Home / Keyboard / Voice / Dialpad
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                FilledTonalIconButton(onClick = { dispatch(RemoteCommandType.BACK) }) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                }
-                FilledTonalIconButton(onClick = { dispatch(RemoteCommandType.HOME) }) {
-                    Icon(Icons.Rounded.Home, contentDescription = "Home")
-                }
-                FilledTonalIconButton(onClick = { viewModel.setKeyboardSheetVisible(true) }) {
-                    Icon(Icons.Rounded.Keyboard, contentDescription = "Keyboard")
-                }
-                FilledTonalIconButton(onClick = {
-                    val granted = ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.RECORD_AUDIO
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (granted) {
-                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak a remote command")
-                        }
-                        runCatching { voiceLauncher.launch(intent) }
-                            .onFailure { viewModel.showVoiceError("Speech recognizer unavailable on this phone. Use Smart Keyboard instead.") }
-                    } else {
-                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    }
-                }) {
-                    Icon(Icons.Rounded.Mic, contentDescription = "Voice Control")
-                }
-                FilledTonalIconButton(onClick = { viewModel.toggleNumberPad() }) {
-                    Icon(Icons.Rounded.Dialpad, contentDescription = "Number Pad")
-                }
-            }
-
-            // Volume & Channel Rockers
+            // Top Action Row: Power, Input, Menu, Info (only supported controls)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                RockerColumn(
-                    label = "VOL",
-                    onUp = { dispatch(RemoteCommandType.VOLUME_UP) },
-                    onDown = { dispatch(RemoteCommandType.VOLUME_DOWN) }
-                )
-
-                FilledTonalIconButton(
-                    onClick = { dispatch(RemoteCommandType.MUTE) },
-                    modifier = Modifier.size(56.dp)
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.VolumeOff, contentDescription = "Mute")
+                if (caps == null || RemoteCommandType.POWER in supported) {
+                    Button(
+                        onClick = { dispatch(RemoteCommandType.POWER) },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.size(56.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+                    ) {
+                        Icon(Icons.Rounded.PowerSettingsNew, contentDescription = "Power")
+                    }
                 }
-
-                RockerColumn(
-                    label = "CH",
-                    onUp = { dispatch(RemoteCommandType.CHANNEL_UP) },
-                    onDown = { dispatch(RemoteCommandType.CHANNEL_DOWN) }
-                )
+                if (caps == null || RemoteCommandType.INPUT_SOURCE in supported) {
+                    FilledTonalIconButton(onClick = { dispatch(RemoteCommandType.INPUT_SOURCE) }) {
+                        Icon(Icons.AutoMirrored.Rounded.Input, contentDescription = "Source")
+                    }
+                }
+                if (caps == null || RemoteCommandType.MENU in supported) {
+                    FilledTonalIconButton(onClick = { dispatch(RemoteCommandType.MENU) }) {
+                        Icon(Icons.Rounded.Menu, contentDescription = "Menu")
+                    }
+                }
+                if (caps == null || RemoteCommandType.INFO in supported) {
+                    FilledTonalIconButton(onClick = { dispatch(RemoteCommandType.INFO) }) {
+                        Icon(Icons.Rounded.Info, contentDescription = "Info")
+                    }
+                }
             }
 
-            // Media Playback Row
+            // Ergonomic D-Pad
+            if (caps == null || caps.supportsDpad) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.size(220.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        IconButton(onClick = { dispatch(RemoteCommandType.UP) }) {
+                            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Up", modifier = Modifier.size(34.dp))
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { dispatch(RemoteCommandType.LEFT) }) {
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Left", modifier = Modifier.size(34.dp))
+                            }
+                            Button(
+                                onClick = { dispatch(RemoteCommandType.OK) },
+                                shape = CircleShape,
+                                modifier = Modifier.size(72.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+                            ) {
+                                Text("OK", fontWeight = FontWeight.Bold)
+                            }
+                            IconButton(onClick = { dispatch(RemoteCommandType.RIGHT) }) {
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Right", modifier = Modifier.size(34.dp))
+                            }
+                        }
+                        IconButton(onClick = { dispatch(RemoteCommandType.DOWN) }) {
+                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Down", modifier = Modifier.size(34.dp))
+                        }
+                    }
+                }
+            }
+
+            // Back / Home / Keyboard / Voice / Dialpad (capability-filtered)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                IconButton(onClick = { dispatch(RemoteCommandType.REWIND) }) {
-                    Icon(Icons.Rounded.FastRewind, contentDescription = "Rewind")
+                if (caps == null || RemoteCommandType.BACK in supported) {
+                    FilledTonalIconButton(onClick = { dispatch(RemoteCommandType.BACK) }) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
                 }
-                IconButton(onClick = { dispatch(RemoteCommandType.PLAY) }) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Play")
+                if (caps == null || RemoteCommandType.HOME in supported) {
+                    FilledTonalIconButton(onClick = { dispatch(RemoteCommandType.HOME) }) {
+                        Icon(Icons.Rounded.Home, contentDescription = "Home")
+                    }
                 }
-                IconButton(onClick = { dispatch(RemoteCommandType.PAUSE) }) {
-                    Icon(Icons.Rounded.Pause, contentDescription = "Pause")
+                if (caps?.supportsTextInput == true) {
+                    FilledTonalIconButton(onClick = { viewModel.setKeyboardSheetVisible(true) }) {
+                        Icon(Icons.Rounded.Keyboard, contentDescription = "Keyboard")
+                    }
                 }
-                IconButton(onClick = { dispatch(RemoteCommandType.STOP) }) {
-                    Icon(Icons.Rounded.Stop, contentDescription = "Stop")
+                if (caps?.supportsVoiceSearch == true) {
+                    FilledTonalIconButton(onClick = {
+                        val granted = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (granted) {
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak a remote command")
+                            }
+                            runCatching { voiceLauncher.launch(intent) }
+                                .onFailure { viewModel.showVoiceError("Speech recognizer unavailable on this phone. Use Smart Keyboard instead.") }
+                        } else {
+                            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    }) {
+                        Icon(Icons.Rounded.Mic, contentDescription = "Voice Control")
+                    }
                 }
-                IconButton(onClick = { dispatch(RemoteCommandType.FAST_FORWARD) }) {
-                    Icon(Icons.Rounded.FastForward, contentDescription = "Fast Forward")
+                if (caps?.supportsNumberPad == true) {
+                    FilledTonalIconButton(onClick = { viewModel.toggleNumberPad() }) {
+                        Icon(Icons.Rounded.Dialpad, contentDescription = "Number Pad")
+                    }
                 }
             }
 
-            if (state.showNumberPad) {
+            // Volume & Channel Rockers (capability-filtered)
+            if (caps == null || caps.supportsVolumeControls || caps.supportsChannelControls) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (caps == null || RemoteCommandType.VOLUME_UP in supported || RemoteCommandType.VOLUME_DOWN in supported) {
+                        RockerColumn(
+                            label = "VOL",
+                            onUp = { dispatch(RemoteCommandType.VOLUME_UP) },
+                            onDown = { dispatch(RemoteCommandType.VOLUME_DOWN) }
+                        )
+                    }
+
+                    if (caps == null || RemoteCommandType.MUTE in supported) {
+                        FilledTonalIconButton(
+                            onClick = { dispatch(RemoteCommandType.MUTE) },
+                            modifier = Modifier.size(56.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.VolumeOff, contentDescription = "Mute")
+                        }
+                    }
+
+                    if (caps == null || caps.supportsChannelControls) {
+                        RockerColumn(
+                            label = "CH",
+                            onUp = { dispatch(RemoteCommandType.CHANNEL_UP) },
+                            onDown = { dispatch(RemoteCommandType.CHANNEL_DOWN) }
+                        )
+                    }
+                }
+            }
+
+            // Media Playback Row (capability-filtered)
+            if (caps == null || caps.supportsMediaControls) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    if (caps == null || RemoteCommandType.REWIND in supported) {
+                        IconButton(onClick = { dispatch(RemoteCommandType.REWIND) }) {
+                            Icon(Icons.Rounded.FastRewind, contentDescription = "Rewind")
+                        }
+                    }
+                    if (caps == null || RemoteCommandType.PLAY in supported) {
+                        IconButton(onClick = { dispatch(RemoteCommandType.PLAY) }) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Play")
+                        }
+                    }
+                    if (caps == null || RemoteCommandType.PAUSE in supported) {
+                        IconButton(onClick = { dispatch(RemoteCommandType.PAUSE) }) {
+                            Icon(Icons.Rounded.Pause, contentDescription = "Pause")
+                        }
+                    }
+                    if (caps == null || RemoteCommandType.STOP in supported) {
+                        IconButton(onClick = { dispatch(RemoteCommandType.STOP) }) {
+                            Icon(Icons.Rounded.Stop, contentDescription = "Stop")
+                        }
+                    }
+                    if (caps == null || RemoteCommandType.FAST_FORWARD in supported) {
+                        IconButton(onClick = { dispatch(RemoteCommandType.FAST_FORWARD) }) {
+                            Icon(Icons.Rounded.FastForward, contentDescription = "Fast Forward")
+                        }
+                    }
+                }
+            }
+
+            if (state.showNumberPad && caps?.supportsNumberPad == true) {
                 NumberPadGrid(onDigit = { digit -> dispatch(RemoteCommandType.fromDigit(digit)) })
             }
 

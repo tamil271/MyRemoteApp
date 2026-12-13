@@ -1,11 +1,14 @@
 package com.universalremote.app.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.universalremote.app.ui.admin.IrDatabaseAdminScreen
 import com.universalremote.app.ui.discovery.DiscoveryScreen
 import com.universalremote.app.ui.home.HomeDashboardScreen
 import com.universalremote.app.ui.remote.UniversalRemoteScreen
@@ -26,6 +29,7 @@ object Routes {
     const val DEVICE_SETTINGS = "device_settings/{deviceId}"
     const val DIAGNOSTICS = "diagnostics"
     const val SETTINGS = "settings"
+    const val IR_DB_ADMIN = "ir_db_admin"
 
     fun remote(deviceId: String) = "remote/$deviceId"
     fun pairing(deviceId: String) = "pairing/$deviceId"
@@ -35,7 +39,7 @@ object Routes {
 @Composable
 fun RemoteNavHost(onboardingCompleted: Boolean) {
     val navController = rememberNavController()
-    val nextDestination = if (onboardingCompleted) Routes.HOME else Routes.ONBOARDING
+    val nextDestination by rememberUpdatedState(if (onboardingCompleted) Routes.HOME else Routes.ONBOARDING)
 
     NavHost(navController = navController, startDestination = Routes.SPLASH) {
         composable(Routes.SPLASH) {
@@ -117,7 +121,14 @@ fun RemoteNavHost(onboardingCompleted: Boolean) {
             DiagnosticsScreen(onBack = { navController.popBackStack() })
         }
         composable(Routes.SETTINGS) {
-            SettingsScreen(onBack = { navController.popBackStack() })
+            SettingsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
+                onOpenIrDatabaseAdmin = { navController.navigate(Routes.IR_DB_ADMIN) }
+            )
+        }
+        composable(Routes.IR_DB_ADMIN) {
+            IrDatabaseAdminScreen(onBack = { navController.popBackStack() })
         }
     }
 }
